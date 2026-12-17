@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>叙事引擎</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0e1014; --bg1:#14171e; --bg2:#1a1e27; --line:#272c38;
+  --fg:#e7e9ef; --dim:#8991a3;
+  --acc:#5b8cff; --acc2:#8b5cf6;
+  --err:#f87171; --ok:#4ade80; --warn:#fbbf24;
+  --st:env(safe-area-inset-top,0px);
+  --sb:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg)}
+body{
+  font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Source Han Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  overscroll-behavior:none;
+}
+#app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,textarea,select{
+  font:inherit;width:100%;background:var(--bg2);color:var(--fg);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;
+}
+input:focus,textarea:focus,select:focus{border-color:var(--acc)}
+textarea{resize:vertical;line-height:1.7}
+input[type=checkbox]{width:auto;padding:0;border:0;background:none;accent-color:var(--acc);vertical-align:middle}
+label.f{display:block;margin:16px 0 6px;font-size:13px;color:var(--dim)}
+label.f:first-child{margin-top:0}
+.hint{font-size:12px;color:var(--dim);margin-top:8px;line-height:1.6}
+.card{background:var(--bg1);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1;min-width:0}
+.muted{color:var(--dim)}
+.tiny{font-size:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);font-size:14px}
+.btn:active{opacity:.65}
+.btn.p{background:linear-gradient(135deg,var(--acc),var(--acc2));border:0;color:#fff;font-weight:600}
+.btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+.btn.dg{color:var(--err)}
+.btn:disabled{opacity:.45}
+.hd{display:flex;align-items:center;gap:6px;padding:calc(var(--st) + 8px) 10px 8px;border-bottom:1px solid var(--line);flex:0 0 auto;background:var(--bg)}
+.hd h1{font-size:16px;margin:0 0 0 4px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ico{width:38px;height:38px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:19px;color:var(--fg)}
+.ico:active{background:var(--bg2)}
+.bd{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px}
+.ft{flex:0 0 auto;border-top:1px solid var(--line);padding:8px 12px calc(8px + var(--sb));background:var(--bg1)}
+
+.book{display:block;width:100%;text-align:left;background:var(--bg1);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.book:active{opacity:.7}
+.book .t{font-size:16px;font-weight:600;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book .m{font-size:12px;color:var(--dim)}
+
+#msgs{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 14px 24px;overscroll-behavior:contain}
+.msg{white-space:pre-wrap;word-break:break-word;margin:0 0 20px;font-size:16.5px;line-height:1.9}
+.msg.ai{color:var(--fg)}
+.msg.me{
+  color:#c8d3ea;font-size:15px;line-height:1.75;
+  border-left:3px solid var(--acc);
+  padding:4px 0 4px 12px;margin-bottom:16px;
+}
+.typing::after{content:"▍";margin-left:2px;color:var(--acc);animation:bk 1s step-end infinite}
+@keyframes bk{50%{opacity:0}}
+.msg.err{color:var(--err);font-size:14px;line-height:1.7;background:rgba(248,113,113,.08);border-radius:10px;padding:10px 12px}
+.acts{margin:-10px 0 20px}
+.inbar{display:flex;gap:8px;align-items:flex-end}
+#input{flex:1;min-height:46px;max-height:140px;padding:11px 12px;border-radius:12px;resize:none;line-height:1.5;font-size:16px}
+#send{width:46px;height:46px;flex:0 0 auto;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center}
+#send:active{opacity:.7}
+
+.wb{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.wb .hdr{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.wb .hdr > input{flex:1}
+.wb .sw{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.wb textarea{font-size:14px;min-height:70px}
+.wb .keys{margin-top:8px;font-size:14px}
+
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#242a36;color:#fff;
+  padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:80vw;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+/* ============ 工具 ============ */
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now = () => Date.now();
+const fmt = t => {
+  if (!t) return '—';
+  const d = new Date(t), p = n => String(n).padStart(2,'0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+};
+const words = s => (s || '').replace(/\s/g,'').length;
+
+function toast(msg){
+  const d = document.createElement('div');
+  d.className = 'toast';
+  d.textContent = msg;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 2400);
+}
+
+/* ============ 文风包（内置，不可编辑） ============ */
+function styles(){ return [
+  {
+    id:'shuang',
+    name:'番茄爽文 · 男频',
+    rules:'短句短段。每段一到三行，一段只说一个意思，不合并。\n' +
+          '对话为主。让角色开口说话，用台词推进剧情，少写"他心想""他感到"。\n' +
+          '情绪直给。被踩就当场反击，不要憋着；赢了就明说赢了，不装深沉。\n' +
+          '少写环境。除非环境本身要出事，否则不写风景、天气、陈设。\n' +
+          '用词口语化。少用成语，不用长定语从句。\n' +
+          '压力循环要短。这一轮被压住，两三轮内必须看到还手，不要拖。\n' +
+          '每轮结尾留一个钩子：一句没说完的话、一个突然出现的人、一个不对劲的细节。',
+    banned:['不要总结','不要升华主题','不要写大段内心独白','不要替主角说话或做决定',
+            '不要一次跳多个场景','不要用"仿佛""似乎""不由得""这一刻""空气凝固"这类词',
+            '不要写"他意识到""他明白了"这种点题句']
+  },
+  {
+    id:'general',
+    name:'通用叙事',
+    rules:'自然流畅的现代汉语。长短句交错，读起来有呼吸感。\n' +
+          '以动作和对话推进，心理描写点到为止。\n每轮只写一个场景内的发展。',
+    banned:['不要总结','不要升华主题','不要替主角说话或做决定']
+  },
+  {
+    id:'wuxia',
+    name:'武侠古风',
+    rules:'文白相间，以白话为骨，适度用文言词。\n' +
+          '多用具体名物：兵器、门派、节令、江湖规矩，少用抽象形容词。\n' +
+          '打斗写招式和结果，不写"气劲纵横""剑光如虹"这类空话。\n' +
+          '对话有称谓、有规矩，不同门派说话方式不同。',
+    banned:['不要现代词汇（情绪、空间、层面、关系、状态）','不要网络流行语','不要长段心理分析']
+  },
+  {
+    id:'noir',
+    name:'冷硬悬疑',
+    rules:'冷静、克制，只写看见的和听见的。\n' +
+          '句子短，动作具体，感官细节要准（声音、气味、温度、手上的触感）。\n' +
+          '信息要藏：每段给一点，留一点。\n不抒情，不堆比喻。',
+    banned:['不要抒情','不要用"诡异""阴森""毛骨悚然"直接下结论，要写具体现象','不要解释反派的动机']
+  }
+]};
+const getStyle = id => styles().find(s => s.id === id) || styles()[0];
+
+/* ============ 状态 ============ */
+const KEY = 'narrative_v1';
+let S = null;
+let view = 'shelf';
+let busy = false;
+let stick = true;
+let ED = null;
+
+function blankState(){
+  return {
+    version: 1,
+    configs: [{
+      id: uid(),
+      name: '智谱 GLM',
+      base: 'https://open.bigmodel.cn/api/paas/v4',
+      key: '',
+      model: 'glm-4-flash',
+      stream: true
+    }],
+    activeConfig: null,
+    stories: [],
+    activeStory: null
+  };
+}
+
+function loadState(){
+  let s = blankState();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && typeof d === 'object') {
+        s = Object.assign(s, d);
+        if (!Array.isArray(s.configs) || !s.configs.length) s.configs = blankState().configs;
+        if (!Array.isArray(s.stories)) s.stories = [];
+      }
+    }
+  } catch (e) { console.warn('读取存档失败', e); }
+  if (!s.activeConfig || !s.configs.some(c => c.id === s.activeConfig)) s.activeConfig = s.configs[0].id;
+  return s;
+}
+
+let saveTimer = null;
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch (e) { toast('本地存储写入失败，可能是空间不足'); console.warn(e); }
+  }, 200);
+}
+
+const curStory = () => S.stories.find(s => s.id === S.activeStory) || null;
+const curCfg = () => S.configs.find(c => c.id === S.activeConfig) || S.configs[0];
+
+/* ============ 世界书引擎 ============ */
+function activateEntries(st, recentText){
+  const entries = (st.worldbook || []).filter(e => e && (e.content || '').trim());
+  const on = new Set();
+  let pool = recentText || '';
+  for (let pass = 0; pass < 2; pass++) {
+    let changed = false;
+    for (const e of entries) {
+      if (on.has(e.id)) continue;
+      if (e.constant) { on.add(e.id); changed = true; continue; }
+      const keys = (e.keys || []).filter(Boolean);
+      if (keys.some(k => pool.indexOf(k) >= 0)) { on.add(e.id); changed = true; }
+    }
+    if (!changed) break;
+    pool += '\n' + entries.filter(e => on.has(e.id)).map(e => e.content).join('\n');
+  }
+  // 按优先级排序，并限制总长度
+  const list = entries.filter(e => on.has(e.id)).sort((a,b) => (a.order||0) - (b.order||0));
+  const out = [];
+  let total = 0;
+  for (const e of list) {
+    const block = '· ' + (e.title || '设定') + '：' + e.content;
+    if (total + block.length > 4000) break;
+    out.push(block);
+    total += block.length;
+  }
+  return out;
+}
+
+/* ============ 提示词拼装 ============ */
+function buildPrompt(st){
+  const style = getStyle(st.styleId);
+  const recent = st.messages.slice(-6).map(m => m.content).join('\n').slice(-3000);
+  const entries = activateEntries(st, recent);
+  const p = [];
+
+  p.push('你是一个互动小说的叙事引擎，只负责续写正文。');
+
+  p.push('【硬性规则】\n' +
+    '1. 只输出本次续写的正文。不要复述上文，不要说"好的""我来续写"之类的话。\n' +
+    '2. 绝不替用户角色（主角）说话、做决定、写心理活动。\n' +
+    '3. 每轮只写一个场景内的发展，不主动跳时间、不主动换地点。\n' +
+    '4. 结尾留一个待决的处境或悬念，但不替用户选择。\n' +
+    '5. 不写章节标题，不写"未完待续"，不使用 Markdown 标记。\n' +
+    '6. 不复述用户已经写过的动作。');
+
+  if (style) {
+    p.push('【文风：' + style.name + '】\n' + style.rules);
+    if (style.banned && style.banned.length) {
+      p.push('【禁止清单】\n' + style.banned.map(x => '- ' + x).join('\n'));
+    }
+  }
+
+  if (st.worldview && st.worldview.trim()) {
+    p.push('【世界观设定】\n' + st.worldview.trim());
+  }
+  if (entries.length) {
+    p.push('【本次相关设定】\n' + entries.join('\n'));
+  }
+  if (st.summary && st.summary.trim()) {
+    p.push('【前情提要】\n' + st.summary.trim());
+  }
+
+  return p.join('\n\n');
+}
+
+function buildWorldPrompt(st){
+  const lines = [];
+  if (st.premise) lines.push('点子：' + st.premise);
+  if (st.genre) lines.push('题材：' + st.genre);
+  if (st.tone) lines.push('基调：' + st.tone);
+  if (st.lead) lines.push('主角：' + st.lead);
+  if (st.notes) lines.push('补充设定：' + st.notes);
+  if (st.taboo) lines.push('不要出现：' + st.taboo);
+
+  return '根据下面这些零散信息，写一份可以直接用于互动小说的世界观设定。\n\n' +
+    lines.join('\n') + '\n\n' +
+    '要求：\n' +
+    '- 1200 到 1800 字中文，短段落，用这些小标题分节：世界格局 / 力量与规则 / 主要势力 / 关键人物 / 主角处境 / 尚未揭开的谜\n' +
+    '- 具体优先：给出名字、地名、数字、等级、时间。禁止写"充满未知""暗流涌动""各方势力蠢蠢欲动"这类空话\n' +
+    '- 力量或规则体系要自洽，给出三到五个层级，每层起一个名字\n' +
+    '- "主角处境"要写清楚：他现在站在哪、手里有什么、缺什么、眼前最难的一关是什么\n' +
+    '- "尚未揭开的谜"留三个，每个写清楚现在知道什么、还不知道什么\n' +
+    '- 不写剧情梗概，不写主角的完整成长路线，不写结局\n' +
+    '- 直接输出设定正文，不要任何前言或说明';
+}
+
+/* ============ 模型调用 ============ */
+async function callModel(cfg, messages, onDelta, opts){
+  opts = opts || {};
+  const base = (cfg.base || '').replace(/\/+$/, '');
+  if (!base) throw new Error('没有填写 Base URL');
+  if (!cfg.key) throw new Error('没有填写 API Key');
+
+  const body = {
+    model: cfg.model,
+    messages,
+    stream: cfg.stream !== false,
+    temperature: opts.temperature == null ? 1.0 : opts.temperature
+  };
+  if (opts.maxTokens) body.max_tokens = opts.maxTokens;
+
+  let res;
+  try {
+    res = await fetch(base + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+      body: JSON.stringify(body)
+    });
+  } catch (e) {
+    throw new Error('连不上接口。可能是网络问题，或者浏览器跨域被拦（需要加转发）。原始错误：' + e.message);
+  }
+
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error('接口返回 ' + res.status + '：' + t.slice(0, 200));
+  }
+
+  if (cfg.stream === false) {
+    const j = await res.json();
+    const c = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+    if (c) onDelta(c);
+    return c;
+  }
+
+  const reader = res.body.getReader();
+  const dec = new TextDecoder('utf-8');
+  let buf = '', full = '';
+  while (true) {
+    const r = await reader.read();
+    if (r.done) break;
+    buf += dec.decode(r.value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const s = line.trim();
+      if (!s || s.charAt(0) === ':') continue;
+      if (s.indexOf('data:') !== 0) continue;
+      const d = s.slice(5).trim();
+      if (d === '[DONE]') return full;
+      try {
+        const j = JSON.parse(d);
+        const delta = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+        if (delta) { full += delta; onDelta(delta); }
+      } catch (e) { /* 忽略不完整分片 */ }
+    }
+  }
+  return full;
+}
+
+/* ============ 视图 ============ */
+function render(){
+  const app = $('#app');
+  if (view === 'shelf') app.innerHTML = viewShelf();
+  else if (view === 'chat') app.innerHTML = viewChat();
+  else if (view === 'editor') app.innerHTML = viewEditor();
+  else if (view === 'settings') app.innerHTML = viewSettings();
+  afterRender();
+}
+
+function afterRender(){
+  const m = $('#msgs');
+  if (m) {
+    requestAnimationFrame(() => { if (stick) m.scrollTop = m.scrollHeight; });
+    m.addEventListener('scroll', () => {
+      stick = (m.scrollHeight - m.scrollTop - m.clientHeight) < 80;
+    });
+  }
+  const ta = $('#input');
+  if (ta) {
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; };
+    ta.addEventListener('input', grow);
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        doSend();
+      }
+    });
+    setTimeout(grow, 0);
+  }
+  const sel = $('#s-sel');
+  if (sel) {
+    sel.addEventListener('change', () => {
+      syncConfig();
+      S.activeConfig = sel.value;
+      save(); render();
+    });
+  }
+}
+
+function viewShelf(){
+  const list = S.stories.slice().sort((a,b) => b.updatedAt - a.updatedAt);
+  const hasKey = S.configs.some(c => c.key);
+  const items = list.length
+    ? list.map(s => {
+        const wc = words(s.messages.map(m => m.content).join(''));
+        const rounds = s.messages.filter(m => m.role === 'user').length;
+        return '<button class="book" data-act="open-story" data-id="' + s.id + '">' +
+          '<div class="t">' + esc(s.title || '未命名') + '</div>' +
+          '<div class="m">' + fmt(s.updatedAt) + ' · ' + wc + ' 字 · ' + rounds + ' 轮</div>' +
+          '</button>';
+      }).join('')
+    : '<div class="card muted tiny">书架是空的。点右上角 ＋ 开一本。</div>';
+
+  const warn = hasKey ? '' :
+    '<div class="card" style="border-color:#3b3320;background:#1c1a12">' +
+    '<div class="tiny" style="color:var(--warn);margin-bottom:8px">还没填 API Key，现在写不了。</div>' +
+    '<button class="btn sm p" data-act="settings">去设置</button></div>';
+
+  return '<div class="hd"><h1>书架</h1>' +
+    '<button class="ico" data-act="new-story">＋</button>' +
+    '<button class="ico" data-act="settings">⚙</button></div>' +
+    '<div class="bd">' + warn + items + '</div>' +
+    '<div class="ft"><div class="row">' +
+    '<button class="btn sm grow" data-act="export">导出全部</button>' +
+    '<button class="btn sm grow" data-act="import">导入</button>' +
+    '</div></div>';
+}
+
+function viewChat(){
+  const st = curStory();
+  if (!st) return '<div class="bd">故事不存在</div>';
+
+  let body = '';
+  st.messages.forEach((m, i) => {
+    if (m.role === 'user') {
+      body += '<div class="msg me">' + esc(m.content) + '</div>';
+    } else {
+      body += '<div class="msg ai">' + esc(m.content) + '</div>';
+      if (i === st.messages.length - 1) {
+        body += '<div class="acts"><button class="btn sm" data-act="rewrite">↻ 重写这一轮</button></div>';
+      }
+    }
+  });
+  if (!st.messages.length) {
+    body = '<div class="muted tiny">写你的第一步。比如：推开门，我看见师父跪在大殿中央。</div>';
+  }
+
+  return '<div class="hd">' +
+    '<button class="ico" data-act="back-shelf">‹</button>' +
+    '<h1>' + esc(st.title || '未命名') + '</h1>' +
+    '<button class="ico" data-act="edit-story" data-id="' + st.id + '">✎</button>' +
+    '</div>' +
+    '<div id="msgs">' + body + '</div>' +
+    '<div class="ft"><div class="inbar">' +
+    '<textarea id="input" rows="1" placeholder="你要做什么？"></textarea>' +
+    '<button id="send" data-act="send">↑</button>' +
+    '</div></div>';
+}
+
+function viewEditor(){
+  if (!ED) ED = newStoryObj();
+  const isNew = !S.stories.some(s => s.id === ED.id);
+  const genres = ['都市异能','玄幻修仙','系统流','悬疑推理','末日废土','历史架空','科幻星际','武侠江湖','校园','其他'];
+  const tones = ['爽快打脸','隐忍蓄力','冷硬写实','轻松诙谐','悲壮史诗'];
+
+  const genreOpts = genres.map(g => '<option' + (ED.genre === g ? ' selected' : '') + '>' + g + '</option>').join('');
+  const toneOpts = tones.map(t => '<option' + (ED.tone === t ? ' selected' : '') + '>' + t + '</option>').join('');
+  const styleOpts = styles().map(s => '<option value="' + s.id + '"' + (ED.styleId === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
+
+  const wb = (ED.worldbook || []).map(e =>
+    '<div class="wb" data-wb="' + e.id + '">' +
+      '<div class="hdr">' +
+        '<input class="wb-title" value="' + esc(e.title || '') + '" placeholder="条目标题，如 青云宗">' +
+        '<label class="sw"><input type="checkbox" class="wb-const" style="width:auto"' + (e.constant ? ' checked' : '') + '>常驻</label>' +
+        '<button class="ico" style="width:30px;height:30px;font-size:15px" data-act="del-entry" data-id="' + e.id + '">✕</button>' +
+      '</div>' +
+      '<input class="wb-keys" value="' + esc((e.keys || []).join('，')) + '" placeholder="触发词，逗号分隔。例：青云宗，掌门，后山">' +
+      '<textarea class="wb-content" placeholder="这条设定本身。只在关键词出现时才会发给模型。">' + esc(e.content || '') + '</textarea>' +
+    '</div>').join('');
+
+  return '<div class="hd">' +
+    '<button class="ico" data-act="back-shelf">‹</button>' +
+    '<h1>' + (isNew ? '新建故事' : '故事设定') + '</h1>' +
+    '</div>' +
+    '<div class="bd">' +
+
+    '<div class="card">' +
+      '<label class="f">书名</label>' +
+      '<input id="f-title" value="' + esc(ED.title || '') + '" placeholder="随便起一个，以后能改">' +
+      '<label class="f">一句话点子</label>' +
+      '<textarea id="f-premise" rows="2" placeholder="例：被废掉的少宗主捡到一枚会说话的旧令牌">' + esc(ED.premise || '') + '</textarea>' +
+      '<div class="row" style="margin-top:16px">' +
+        '<div class="grow"><label class="f">题材</label><select id="f-genre">' + genreOpts + '</select></div>' +
+        '<div class="grow"><label class="f">基调</label><select id="f-tone">' + toneOpts + '</select></div>' +
+      '</div>' +
+      '<label class="f">主角</label>' +
+      '<input id="f-lead" value="' + esc(ED.lead || '') + '" placeholder="姓名 + 身份 + 眼下的处境">' +
+      '<label class="f">补充设定（可留空）</label>' +
+      '<textarea id="f-notes" rows="3" placeholder="想加什么就写什么，不用有条理">' + esc(ED.notes || '') + '</textarea>' +
+      '<label class="f">不想要的东西（可留空）</label>' +
+      '<textarea id="f-taboo" rows="2" placeholder="例：不要现代科技，不要后宫，不要无敌流">' + esc(ED.taboo || '') + '</textarea>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<div class="row" style="margin-bottom:10px">' +
+        '<div class="grow" style="font-weight:600">世界观</div>' +
+        '<button class="btn sm p" data-act="gen-world">生成世界观</button>' +
+      '</div>' +
+      '<textarea id="f-world" rows="14" placeholder="点上面的按钮让 AI 写，也可以自己写。这里的内容每轮都会发给模型。">' + esc(ED.worldview || '') + '</textarea>' +
+      '<div class="hint">生成后可以直接改。这一段是骨架，改得越具体，后面越不容易跑偏。</div>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<label class="f">文风</label>' +
+      '<select id="f-style">' + styleOpts + '</select>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<div class="row" style="margin-bottom:10px">' +
+        '<div class="grow" style="font-weight:600">世界书</div>' +
+        '<button class="btn sm" data-act="add-entry">＋ 加一条</button>' +
+      '</div>' +
+      '<div class="hint" style="margin-top:0;margin-bottom:12px">勾了「常驻」的条目每轮都发给模型；没勾的，只有正文里出现触发词时才发。</div>' +
+      (wb || '<div class="muted tiny">还没有条目。设定多起来以后再建，比如门派、人物、地名、功法。</div>') +
+    '</div>' +
+
+    '</div>' +
+    '<div class="ft"><div class="row">' +
+      '<button class="btn grow" data-act="back-shelf">取消</button>' +
+      '<button class="btn p grow" data-act="save-story">' + (isNew ? '保存并开始写' : '保存') + '</button>' +
+    '</div></div>';
+}
+
+function viewSettings(){
+  const cfg = curCfg();
+  const opts = S.configs.map(c =>
+    '<option value="' + c.id + '"' + (c.id === cfg.id ? ' selected' : '') + '>' + esc(c.name || '未命名') + '</option>').join('');
+
+  return '<div class="hd"><button class="ico" data-act="back-shelf">‹</button><h1>设置</h1></div>' +
+  '<div class="bd">' +
+
+    '<div class="card">' +
+      '<label class="f">接口</label>' +
+      '<div class="row"><select id="s-sel" class="grow">' + opts + '</select>' +
+      '<button class="btn sm" data-act="add-config">新增</button></div>' +
+
+      '<label class="f">名称</label>' +
+      '<input id="s-name" value="' + esc(cfg.name || '') + '">' +
+      '<label class="f">Base URL</label>' +
+      '<input id="s-base" value="' + esc(cfg.base || '') + '" placeholder="https://open.bigmodel.cn/api/paas/v4">' +
+      '<label class="f">API Key</label>' +
+      '<input id="s-key" type="password" value="' + esc(cfg.key || '') + '" placeholder="只存在你自己的浏览器里">' +
+      '<label class="f">模型名</label>' +
+      '<input id="s-model" value="' + esc(cfg.model || '') + '" placeholder="glm-4-flash">' +
+      '<label class="f">流式输出</label>' +
+      '<select id="s-stream">' +
+        '<option value="1"' + (cfg.stream !== false ? ' selected' : '') + '>开（逐字显示，推荐）</option>' +
+        '<option value="0"' + (cfg.stream === false ? ' selected' : '') + '>关（一次性返回）</option>' +
+      '</select>' +
+
+      '<div class="row" style="margin-top:16px">' +
+        '<button class="btn p grow" data-act="save-config">保存</button>' +
+        '<button class="btn" data-act="test-config">测试连接</button>' +
+        '<button class="btn dg" data-act="del-config">删除</button>' +
+      '</div>' +
+
+      '<div class="hint">' +
+        '智谱：<b>https://open.bigmodel.cn/api/paas/v4</b> ，模型 <b>glm-4-flash</b>（永久免费）。<br>' +
+        '阿里百炼：<b>https://dashscope.aliyuncs.com/compatible-mode/v1</b> ，模型 <b>qwen-turbo</b>。<br>' +
+        '火山方舟、硅基流动、DeepSeek 都是同一套格式，只换 Base URL 和模型名。' +
+      '</div>' +
+      '<div id="test-out" class="hint"></div>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<div style="font-weight:600;margin-bottom:10px">数据</div>' +
+      '<div class="row">' +
+        '<button class="btn sm grow" data-act="export">导出全部</button>' +
+        '<button class="btn sm grow" data-act="import">导入</button>' +
+      '</div>' +
+      '<div class="hint">导出一个 JSON 文件，包含全部故事和设定（不含 Key）。浏览器数据可能被清掉，建议每周导一次。</div>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<div style="font-weight:600;margin-bottom:6px">说明</div>' +
+      '<div class="hint">所有数据只存在这台设备的浏览器里，不经过任何服务器。清除浏览器数据会丢存档，所以一定要导出备份。</div>' +
+    '</div>' +
+
+  '</div>';
+}
+
+/* ============ 编辑器操作 ============ */
+function newStoryObj(){
+  return {
+    id: uid(), title: '', premise: '', genre: '都市异能', tone: '爽快打脸',
+    lead: '', notes: '', taboo: '',
+    worldview: '', worldbook: [], styleId: 'shuang',
+    messages: [], summary: '', createdAt: now(), updatedAt: now()
+  };
+}
+
+function openEditor(story){
+  ED = story ? JSON.parse(JSON.stringify(story)) : newStoryObj();
+  view = 'editor';
+  render();
+  window.scrollTo(0,0);
+}
+
+function syncEditor(){
+  if (view !== 'editor' || !ED) return;
+  const g = id => { const e = document.getElementById(id); return e ? e.value : undefined; };
+  const set = (k, v) => { if (v !== undefined) ED[k] = v; };
+  set('title', g('f-title'));
+  set('premise', g('f-premise'));
+  set('genre', g('f-genre'));
+  set('tone', g('f-tone'));
+  set('lead', g('f-lead'));
+  set('notes', g('f-notes'));
+  set('taboo', g('f-taboo'));
+  set('worldview', g('f-world'));
+  set('styleId', g('f-style'));
+
+  const nodes = document.querySelectorAll('[data-wb]');
+  nodes.forEach(node => {
+    const e = (ED.worldbook || []).find(x => x.id === node.dataset.wb);
+    if (!e) return;
+    const t = node.querySelector('.wb-title');
+    const k = node.querySelector('.wb-keys');
+    const c = node.querySelector('.wb-content');
+    const b = node.querySelector('.wb-const');
+    if (t) e.title = t.value;
+    if (k) e.keys = k.value.split(/[,，、\n]/).map(x => x.trim()).filter(Boolean);
+    if (c) e.content = c.value;
+    if (b) e.constant = b.checked;
+  });
+}
+
+async function genWorld(){
+  syncEditor();
+  const cfg = curCfg();
+  if (!cfg || !cfg.key) { toast('先去设置里填 API Key'); return; }
+  if (!(ED.premise || '').trim() && !(ED.notes || '').trim()) { toast('至少写一句点子'); return; }
+
+  const btn = document.querySelector('[data-act="gen-world"]');
+  const ta = document.getElementById('f-world');
+  if (!btn || !ta) return;
+
+  btn.disabled = true;
+  btn.textContent = '生成中…';
+  ta.value = '';
+
+  try {
+    await callModel(cfg, [
+      { role: 'system', content: '你是男频网络小说的设定编辑。只输出设定正文，不写任何解释、前言、结语。' },
+      { role: 'user', content: buildWorldPrompt(ED) }
+    ], d => {
+      ta.value += d;
+      ta.scrollTop = ta.scrollHeight;
+    });
+    if (!ta.value.trim()) throw new Error('模型没有返回内容');
+    ED.worldview = ta.value;
+  } catch (e) {
+    toast('生成失败：' + String(e.message).slice(0, 60));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '生成世界观';
+  }
+}
+
+function saveStory(){
+  syncEditor();
+  if (!(ED.title || '').trim()) {
+    ED.title = (ED.premise || '').trim().slice(0, 16) || '未命名';
+  }
+  ED.updatedAt = now();
+  const i = S.stories.findIndex(s => s.id === ED.id);
+  if (i >= 0) S.stories[i] = ED;
+  else S.stories.push(ED);
+  S.activeStory = ED.id;
+  save();
+  const had = ED.messages.length;
+  ED = null;
+  view = had ? 'chat' : 'chat';
+  render();
+  toast('已保存');
+}
+
+/* ============ 对话 ============ */
+function scrollBottom(force){
+  const m = $('#msgs');
+  if (!m) return;
+  if (force || stick) m.scrollTop = m.scrollHeight;
+}
+
+async function doSend(){
+  if (busy) return;
+  const ta = $('#input');
+  if (!ta) return;
+  const text = ta.value.trim();
+  if (!text) return;
+
+  const st = curStory();
+  const cfg = curCfg();
+  if (!st) return;
+  if (!cfg || !cfg.key) { toast('先去设置里填 API Key'); return; }
+
+  ta.value = '';
+  ta.style.height = 'auto';
+  st.messages.push({ id: uid(), role: 'user', content: text, ts: now() });
+  st.updatedAt = now();
+  save();
+  render();
+
+  await generate(st, cfg);
+}
+
+async function generate(st, cfg){
+  busy = true;
+  stick = true;
+
+  const m = $('#msgs');
+  if (!m) { busy = false; return; }
+
+  const box = document.createElement('div');
+  box.className = 'msg ai typing';
+  m.appendChild(box);
+  scrollBottom(true);
+
+  let acc = '';
+  try {
+    const history = st.messages.slice(-40).map(x => ({ role: x.role, content: x.content }));
+    const messages = [{ role: 'system', content: buildPrompt(st) }].concat(history);
+    await callModel(cfg, messages, d => {
+      acc += d;
+      box.textContent = acc;
+      scrollBottom();
+    });
+    box.classList.remove('typing');
+    if (!acc.trim()) throw new Error('模型没有返回内容');
+    st.messages.push({ id: uid(), role: 'assistant', content: acc.trim(), ts: now() });
+    st.updatedAt = now();
+    save();
+    busy = false;
+    render();
+  } catch (e) {
+    box.classList.remove('typing');
+    box.className = 'msg err';
+    box.textContent = '生成失败：' + e.message;
+    busy = false;
+    scrollBottom();
+  }
+}
+
+async function doRewrite(){
+  if (busy) return;
+  const st = curStory();
+  if (!st) return;
+  const cfg = curCfg();
+  if (!cfg || !cfg.key) { toast('先去设置里填 API Key'); return; }
+
+  while (st.messages.length && st.messages[st.messages.length - 1].role === 'assistant') {
+    st.messages.pop();
+  }
+  st.updatedAt = now();
+  save();
+  render();
+
+  const last = st.messages[st.messages.length - 1];
+  if (last && last.role === 'user') {
+    await generate(st, cfg);
+  } else {
+    toast('已经删掉最后一轮，写你的下一步就行');
+  }
+}
+
+/* ============ 设置操作 ============ */
+function syncConfig(){
+  if (view !== 'settings') return;
+  const cfg = curCfg();
+  if (!cfg) return;
+  const g = id => { const e = document.getElementById(id); return e ? e.value : undefined; };
+  const v = g('s-name'); if (v !== undefined) cfg.name = v.trim() || '未命名';
+  const b = g('s-base'); if (b !== undefined) cfg.base = b.trim();
+  const k = g('s-key'); if (k !== undefined) cfg.key = k.trim();
+  const mm = g('s-model'); if (mm !== undefined) cfg.model = mm.trim();
+  const s = g('s-stream'); if (s !== undefined) cfg.stream = s === '1';
+}
+
+async function testConfig(){
+  syncConfig();
+  const cfg = curCfg();
+  const out = document.getElementById('test-out');
+  if (!out) return;
+  if (!cfg.key) { out.textContent = '先填 API Key'; return; }
+  out.textContent = '测试中…';
+  const t0 = performance.now();
+  try {
+    let got = '';
+    await callModel({ ...cfg, stream: false }, [
+      { role: 'user', content: '只回复两个字：通了' }
+    ], d => { got += d; }, { maxTokens: 20 });
+    out.textContent = '✅ 成功（' + Math.round(performance.now() - t0) + 'ms）：' + got.slice(0, 40);
+  } catch (e) {
+    out.textContent = '❌ ' + String(e.message).slice(0, 160);
+  }
+}
+
+function addConfig(){
+  syncConfig();
+  const c = { id: uid(), name: '新接口', base: '', key: '', model: '', stream: true };
+  S.configs.push(c);
+  S.activeConfig = c.id;
+  save();
+  render();
+}
+
+function delConfig(){
+  syncConfig();
+  if (S.configs.length <= 1) { toast('至少留一个接口'); return; }
+  const id = S.activeConfig;
+  S.configs = S.configs.filter(c => c.id !== id);
+  S.activeConfig = S.configs[0].id;
+  save();
+  render();
+}
+
+function saveConfig(){
+  syncConfig();
+  save();
+  toast('已保存');
+}
+
+/* ============ 导入导出 ============ */
+function exportAll(){
+  const data = {
+    app: 'narrative',
+    version: S.version,
+    exportedAt: now(),
+    configs: S.configs.map(c => ({ ...c, key: '' })),
+    stories: S.stories
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'narrative-' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  toast('已导出');
+}
+
+function importAll(){
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (!d || !Array.isArray(d.stories)) throw new Error('不是有效的备份文件');
+      if (!confirm('将合并 ' + d.stories.length + ' 个故事到现有数据，同 ID 的会被覆盖。继续？')) return;
+      let added = 0, replaced = 0;
+      for (const st of d.stories) {
+        const i = S.stories.findIndex(x => x.id === st.id);
+        if (i >= 0) { S.stories[i] = st; replaced++; } else { S.stories.push(st); added++; }
+      }
+      save();
+      render();
+      toast('导入完成：新增 ' + added + '，覆盖 ' + replaced);
+    } catch (e) {
+      alert('导入失败：' + e.message);
+    }
+  };
+  inp.click();
+}
+
+/* ============ 事件 ============ */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const act = t.dataset.act;
+  const id = t.dataset.id;
+
+  if (act === 'new-story') { openEditor(null); }
+  else if (act === 'open-story') {
+    S.activeStory = id;
+    const st = curStory();
+    if (st) { st.updatedAt = st.updatedAt || now(); }
+    save();
+    stick = true;
+    view = 'chat';
+    render();
+  }
+  else if (act === 'edit-story') {
+    const st = S.stories.find(s => s.id === id);
+    if (st) openEditor(st);
+  }
+  else if (act === 'back-shelf') {
+    if (view === 'editor') ED = null;
+    view = 'shelf';
+    render();
+  }
+  else if (act === 'settings') { view = 'settings'; render(); }
+  else if (act === 'send') { doSend(); }
+  else if (act === 'rewrite') { doRewrite(); }
+  else if (act === 'gen-world') { genWorld(); }
+  else if (act === 'save-story') { saveStory(); }
+  else if (act === 'add-entry') {
+    syncEditor();
+    ED.worldbook = ED.worldbook || [];
+    ED.worldbook.push({ id: uid(), title: '', keys: [], content: '', constant: false, order: ED.worldbook.length });
+    render();
+  }
+  else if (act === 'del-entry') {
+    syncEditor();
+    ED.worldbook = (ED.worldbook || []).filter(x => x.id !== id);
+    render();
+  }
+  else if (act === 'export') { exportAll(); }
+  else if (act === 'import') { importAll(); }
+  else if (act === 'save-config') { saveConfig(); }
+  else if (act === 'test-config') { testConfig(); }
+  else if (act === 'add-config') { addConfig(); }
+  else if (act === 'del-config') { delConfig(); }
+});
+
+/* 离开页面前兜底保存 */
+window.addEventListener('beforeunload', () => {
+  if (!S) return;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+});
+
+/* ============ 启动 ============ */
+(function boot(){
+  S = loadState();
+  render();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
